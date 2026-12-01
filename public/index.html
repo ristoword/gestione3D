@@ -325,14 +325,16 @@ function siteArt(emoji, name, sub, hue) {
 }
 [['🍷','Bacco per Bacco','Ristorante & Wine Bar','https://baccoperbacco-production.up.railway.app', 'Sito elegante per ristorante con menu digitale, eventi, prenotazioni online e gallery fotografica.', 330],
  ['☕','Caffè Zucchero','Caffè & Pasticceria','https://caffe-zucchero-production-c9d2.up.railway.app', 'Sito per caffè e pasticceria: menu, atmosfera e contatti.', 30],
- ['🍽️','Brothers im Lutzgarten','Ristorante','https://brothers-im-lutzgarten-production.up.railway.app', 'Sito del ristorante: presentazione, piatti e identità del locale.', 200]]
+ ['🍽️','Brothers im Lutzgarten','Ristorante','https://brothers-im-lutzgarten-production.up.railway.app', 'Sito del ristorante: presentazione, piatti e identità del locale.', 200],
+ ['👨‍🍳','Chef Paolo Basile','Executive Chef & Chef Consultant','https://www.chefpaolobasile.eu', 'Sito personale dello chef: storia, percorso in Europa, filosofia di cucina, consulenze ed eventi.', 40]]
 .forEach(([em, name, sub, url, desc, hue], i) => {
-  const x = 16 + i*4.5, z = 11.75;
+  // tre quadri sulla parete sud, il quarto sulla parete est
+  const [x, z, ry] = i < 3 ? [16 + i*4.5, 11.75, Math.PI] : [27.75, 6, -Math.PI/2];
   const g = new THREE.Group();
   const frame = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.6, .12), new THREE.MeshStandardMaterial({ color:'#c9a45c', metalness:.5, roughness:.4 }));
   const art = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 2.2), new THREE.MeshBasicMaterial({ map:siteArt(em, name, sub, hue) }));
-  art.position.z = .07; g.add(frame, art); g.position.set(x, 2.3, z); g.rotation.y = Math.PI; scene.add(g);
-  addInteractive(new THREE.Vector3(x, 0, z-1.7), name, card('I nostri lavori', name, `<p><b>${sub}</b></p><p>${desc}</p>`) + `<a class="btn" href="${url}" target="_blank" rel="noopener">Visita il sito</a>`, 2.2);
+  art.position.z = .07; g.add(frame, art); g.position.set(x, 2.3, z); g.rotation.y = ry; scene.add(g);
+  addInteractive(new THREE.Vector3(x + Math.sin(ry)*1.7, 0, z + Math.cos(ry)*1.7), name, card('I nostri lavori', name, `<p><b>${sub}</b></p><p>${desc}</p>`) + `<a class="btn" href="${url}" target="_blank" rel="noopener">Visita il sito</a>`, 2.2);
 });
 kiosk(20, 4, '#c77dff', 'Preventivo', 'Richiedi preventivo', card('Il tuo sito','Richiedi un preventivo gratuito',
   `<p>Vuoi un sito come questi? Lo realizziamo noi, con design moderno e ottime prestazioni.</p>`) + link('/contatti','Richiedi preventivo'));
