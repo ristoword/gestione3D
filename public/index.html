@@ -391,7 +391,7 @@ function makeAvatar(color, name) {
 }
 
 // ---------- Stato ----------
-const me = { x:0, z:4, ry:Math.PI, room:'Atrio', avatar:null, moving:false };
+const me = { x:(Math.random()-.5)*6, z:3.5 + Math.random()*2, ry:Math.PI, room:'Atrio', avatar:null, moving:false };
 let yaw = 0, pitch = 0.32, dist = 7;
 const keys = {}, others = new Map();
 let started = false, uiOpen = false, myId = null, ws = null;
