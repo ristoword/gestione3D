@@ -1,0 +1,7 @@
+﻿{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "gs3d", "runtimeExecutable": "node", "runtimeArgs": ["server.js"], "port": 3000 }
+  ]
+}
+
