@@ -58,6 +58,7 @@
   #stick { position:fixed; width:110px; height:110px; border-radius:50%; border:2px solid rgba(255,255,255,.3); background:rgba(255,255,255,.08); z-index:4; pointer-events:none; }
   #stick i { position:absolute; left:50%; top:50%; width:44px; height:44px; margin:-22px 0 0 -22px; border-radius:50%; background:rgba(255,255,255,.55); }
   #loading { position:fixed; inset:0; display:grid; place-items:center; z-index:30; background:var(--bg); color:var(--muted); }
+  #tip { position:fixed; top:70px; left:50%; transform:translateX(-50%); z-index:6; font-size:13px; text-align:center; width:min(340px,calc(100% - 28px)); border-radius:14px; pointer-events:none; }
   @media (max-width:600px){ #help{ display:none; } #feed{ bottom:14px; } #map{ width:110px; height:110px; } #prompt{ bottom:150px; } }
 </style>
 <script type="importmap">
@@ -88,7 +89,8 @@
 </div>
 <div id="prompt" class="pill hidden"></div>
 <div id="feed" class="hidden"></div>
-<div id="help" class="hidden">WASD / frecce per muoverti · Shift per correre · trascina per girare la visuale · rotella per lo zoom · <b>E</b> per aprire</div>
+<div id="help" class="hidden"><b>Clicca sul pavimento</b> per camminare (o usa WASD / frecce) · clicca un oggetto per aprirlo · trascina per girare la visuale · rotella per lo zoom</div>
+<div id="tip" class="pill hidden">Tocca il pavimento per camminare, oppure trascina il dito sulla metà sinistra dello schermo. Tocca un oggetto per aprirlo.</div>
 <div id="panel" class="hidden"><div class="card"><button class="close" id="closePanel">Chiudi ✕</button><div id="panelBody"></div></div></div>
 <div id="stick" class="hidden"><i></i></div>
 
@@ -147,12 +149,16 @@ sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left:-32, right:32, top:32, bottom:-32, far:80 });
 scene.add(sun);
 
+const floors = [];
 for (const r of ROOMS) {
   const w = r.maxX-r.minX, d = r.maxZ-r.minZ;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ color:r.floor, roughness:.9 }));
   m.rotation.x = -Math.PI/2; m.position.set(r.minX+w/2, 0, r.minZ+d/2); m.receiveShadow = true;
-  scene.add(m);
+  scene.add(m); floors.push(m);
 }
+// Segnaposto della destinazione quando si clicca sul pavimento
+const marker = new THREE.Mesh(new THREE.RingGeometry(.25, .4, 32), new THREE.MeshBasicMaterial({ color:'#ffffff', transparent:true, opacity:.8 }));
+marker.rotation.x = -Math.PI/2; marker.position.y = .03; marker.visible = false; scene.add(marker);
 const grid = new THREE.GridHelper(56, 56, 0xffffff, 0xffffff);
 grid.material.opacity = .05; grid.material.transparent = true; grid.position.y = .01; scene.add(grid);
 
@@ -463,19 +469,38 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 
 // Visuale e joystick touch
 const stick = document.getElementById('stick'), knob = stick.querySelector('i');
-let drag = null, joy = null, joyVec = { x:0, y:0 };
+let drag = null, joy = null, joyVec = { x:0, y:0 }, moveTarget = null;
 const cvs = renderer.domElement;
+const tapRay = new THREE.Raycaster(), ndc = new THREE.Vector2();
+// Clic / tocco breve: cammina fino al punto indicato (o all'oggetto cliccato)
+function handleTap(cx, cy) {
+  if (!started || uiOpen) return;
+  ndc.set((cx/innerWidth)*2-1, -(cy/innerHeight)*2+1);
+  tapRay.setFromCamera(ndc, camera);
+  const hit = tapRay.intersectObjects([...floors, ...wallMeshes, ...spinners])[0];
+  if (!hit) return;
+  if (spinners.includes(hit.object) || !floors.includes(hit.object)) {
+    // clic su un oggetto o un pannello: vai all'elemento interattivo più vicino a quel punto
+    let best = null, bd = 4;
+    for (const it of interactives) { const d = Math.hypot(it.pos.x-hit.point.x, it.pos.z-hit.point.z); if (d < bd) { bd = d; best = it; } }
+    if (!best) return;
+    if (Math.hypot(best.pos.x-me.x, best.pos.z-me.z) < best.radius) return openPanel(best);
+    moveTarget = { x:best.pos.x, z:best.pos.z, stop:best.radius*.6, open:best };
+  } else moveTarget = { x:hit.point.x, z:hit.point.z, stop:.25 };
+  marker.position.x = moveTarget.x; marker.position.z = moveTarget.z; marker.visible = true;
+}
 cvs.addEventListener('pointerdown', e => {
   if (e.pointerType === 'touch' && e.clientX < innerWidth/2 && !joy) {
-    joy = { id:e.pointerId, x:e.clientX, y:e.clientY };
+    joy = { id:e.pointerId, x:e.clientX, y:e.clientY, moved:false };
     stick.style.left = (e.clientX-55)+'px'; stick.style.top = (e.clientY-55)+'px'; stick.classList.remove('hidden');
-  } else drag = { id:e.pointerId, x:e.clientX, y:e.clientY };
+  } else drag = { id:e.pointerId, x:e.clientX, y:e.clientY, sx:e.clientX, sy:e.clientY };
   cvs.setPointerCapture(e.pointerId);
 });
 cvs.addEventListener('pointermove', e => {
   if (joy && e.pointerId === joy.id) {
     let dx = e.clientX-joy.x, dy = e.clientY-joy.y; const l = Math.hypot(dx,dy), max = 45;
     if (l > max) { dx *= max/l; dy *= max/l; }
+    if (l > 10) { joy.moved = true; moveTarget = null; marker.visible = false; }
     knob.style.transform = `translate(${dx}px,${dy}px)`; joyVec = { x:dx/max, y:dy/max };
   } else if (drag && e.pointerId === drag.id) {
     yaw -= (e.clientX-drag.x) * .005; pitch = Math.max(.05, Math.min(1.2, pitch + (e.clientY-drag.y) * .004));
@@ -483,8 +508,14 @@ cvs.addEventListener('pointermove', e => {
   }
 });
 function endPointer(e) {
-  if (joy && e.pointerId === joy.id) { joy = null; joyVec = { x:0, y:0 }; knob.style.transform = ''; stick.classList.add('hidden'); }
-  if (drag && e.pointerId === drag.id) drag = null;
+  if (joy && e.pointerId === joy.id) {
+    if (!joy.moved && e.type === 'pointerup') handleTap(e.clientX, e.clientY);
+    joy = null; joyVec = { x:0, y:0 }; knob.style.transform = ''; stick.classList.add('hidden');
+  }
+  if (drag && e.pointerId === drag.id) {
+    if (e.type === 'pointerup' && Math.hypot(e.clientX-drag.sx, e.clientY-drag.sy) < 8) handleTap(e.clientX, e.clientY);
+    drag = null;
+  }
 }
 cvs.addEventListener('pointerup', endPointer); cvs.addEventListener('pointercancel', endPointer);
 cvs.addEventListener('wheel', e => { dist = Math.max(3, Math.min(14, dist + e.deltaY*.01)); }, { passive:true });
@@ -495,6 +526,10 @@ function start() {
   try { localStorage.setItem('gs3d-name', name); } catch {}
   document.getElementById('join').classList.add('hidden');
   ['hud','feed','help'].forEach(id => document.getElementById(id).classList.remove('hidden'));
+  if (matchMedia('(pointer:coarse)').matches) {
+    const tip = document.getElementById('tip'); tip.classList.remove('hidden');
+    setTimeout(() => tip.classList.add('hidden'), 9000);
+  }
   me.avatar = makeAvatar(myColor, name + ' (tu)');
   started = true;
   video.play().catch(() => {});
@@ -542,16 +577,30 @@ function tick() {
       ix += joyVec.x; iz -= joyVec.y;
     }
     const len = Math.hypot(ix, iz);
-    me.moving = len > .1;
-    if (me.moving) {
+    let dx = 0, dz = 0;
+    if (len > .1) { // tastiera o joystick: annulla il clic-per-camminare
+      moveTarget = null; marker.visible = false;
       ix /= Math.max(1,len); iz /= Math.max(1,len);
       const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
-      const dx = fx*iz + rx*ix, dz = fz*iz + rz*ix;
+      dx = fx*iz + rx*ix; dz = fz*iz + rz*ix;
+    } else if (moveTarget && !uiOpen) {
+      const tx = moveTarget.x - me.x, tz = moveTarget.z - me.z, tl = Math.hypot(tx, tz);
+      if (tl < moveTarget.stop) { const it = moveTarget.open; moveTarget = null; marker.visible = false; if (it) openPanel(it); }
+      else { dx = tx/tl; dz = tz/tl; }
+    }
+    me.moving = dx !== 0 || dz !== 0;
+    if (me.moving) {
       const speed = (keys.ShiftLeft || keys.ShiftRight ? 9 : 5.5) * dt;
+      const ox = me.x, oz = me.z;
       if (!collides(me.x + dx*speed, me.z)) me.x += dx*speed;
       if (!collides(me.x, me.z + dz*speed)) me.z += dz*speed;
+      if (moveTarget && me.x === ox && me.z === oz) { // bloccato (es. dal piedistallo): se l'oggetto è a portata, aprilo
+        const it = moveTarget.open; moveTarget = null; marker.visible = false;
+        if (it && Math.hypot(it.pos.x-me.x, it.pos.z-me.z) < it.radius) openPanel(it);
+      }
       me.ry = angleLerp(me.ry, Math.atan2(dx, dz), Math.min(1, dt*12));
     }
+    if (marker.visible) marker.scale.setScalar(1 + Math.sin(time*6)*.15);
     me.avatar.position.set(me.x, 0, me.z); me.avatar.rotation.y = me.ry;
     animateAvatar(me.avatar, me.moving, dt);
 
