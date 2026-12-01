@@ -384,17 +384,52 @@ ROOMS.slice(1).forEach(r => {
 });
 
 // ---------- Avatar ----------
+// Omino umanoide: il colore scelto è la maglia; pelle e capelli variano in base al nome.
+const SKINS = ['#f1c7a5', '#e0a77f', '#c68863', '#8d5a3b', '#5e3a24'];
+const HAIRS = ['#1f1a17', '#4a2f1d', '#7a4b28', '#c49a5a', '#2b2b2b', '#8a3b1e'];
+function hashName(s) { let h = 0; for (const c of String(s)) h = (h*31 + c.charCodeAt(0)) >>> 0; return h; }
 function makeAvatar(color, name) {
   const g = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color, roughness:.5 });
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(.38, .7, 6, 16), mat);
-  body.position.y = .75; body.castShadow = true; g.add(body);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(.32, 24, 16), mat);
-  head.position.y = 1.55; head.castShadow = true; g.add(head);
+  const h = hashName(name);
+  const mk = (geo, mat, x, y, z, parent = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
+  const shirt = new THREE.MeshStandardMaterial({ color, roughness:.6 });
+  const skin = new THREE.MeshStandardMaterial({ color:SKINS[h % SKINS.length], roughness:.7 });
+  const hair = new THREE.MeshStandardMaterial({ color:HAIRS[(h >>> 3) % HAIRS.length], roughness:.8 });
+  const pants = new THREE.MeshStandardMaterial({ color:'#2c3442', roughness:.8 });
+  const shoes = new THREE.MeshStandardMaterial({ color:'#16181d', roughness:.6 });
+
+  // Busto (si muove su e giù camminando) con testa e braccia
+  const body = new THREE.Group(); g.add(body);
+  const torso = mk(new THREE.CapsuleGeometry(.24, .42, 6, 16), shirt, 0, 1.2, 0, body); torso.scale.set(1.15, 1, .72);
+  mk(new THREE.BoxGeometry(.44, .2, .26), pants, 0, .93, 0, body); // bacino
+  mk(new THREE.CylinderGeometry(.07, .08, .12, 12), skin, 0, 1.56, 0, body); // collo
+  const head = new THREE.Group(); head.position.y = 1.76; body.add(head);
+  mk(new THREE.SphereGeometry(.2, 24, 18), skin, 0, 0, 0, head);
+  const cap = mk(new THREE.SphereGeometry(.214, 24, 12, 0, Math.PI*2, 0, Math.PI*.42), hair, 0, .02, -.02, head); cap.rotation.x = -.45;
   const eyeMat = new THREE.MeshBasicMaterial({ color:'#111' });
-  [-.11, .11].forEach(x => { const e = new THREE.Mesh(new THREE.SphereGeometry(.055, 8, 8), eyeMat); e.position.set(x, 1.6, .28); g.add(e); });
-  const label = labelSprite(name, .5); label.position.y = 2.2; g.add(label);
-  g.userData = { body, head, bob:0 };
+  [-.07, .07].forEach(x => mk(new THREE.SphereGeometry(.026, 8, 8), eyeMat, x, .02, .185, head));
+  mk(new THREE.SphereGeometry(.03, 8, 8), skin, 0, -.04, .2, head); // naso
+  [-.2, .2].forEach(x => mk(new THREE.SphereGeometry(.04, 8, 8), skin, x, 0, 0, head)); // orecchie
+
+  const arms = [-1, 1].map(s => {
+    const pivot = new THREE.Group(); pivot.position.set(s*.31, 1.42, 0); body.add(pivot);
+    mk(new THREE.SphereGeometry(.075, 12, 10), shirt, 0, 0, 0, pivot); // spalla
+    mk(new THREE.CapsuleGeometry(.068, .26, 4, 10), shirt, 0, -.2, 0, pivot); // braccio
+    mk(new THREE.CapsuleGeometry(.058, .22, 4, 10), skin, 0, -.47, 0, pivot); // avambraccio
+    mk(new THREE.SphereGeometry(.07, 10, 8), skin, 0, -.64, .01, pivot); // mano
+    pivot.rotation.z = s*.08;
+    return pivot;
+  });
+  // Gambe con pivot all'anca
+  const legs = [-1, 1].map(s => {
+    const pivot = new THREE.Group(); pivot.position.set(s*.12, .9, 0); g.add(pivot);
+    mk(new THREE.CapsuleGeometry(.095, .62, 4, 10), pants, 0, -.42, 0, pivot);
+    mk(new THREE.BoxGeometry(.15, .1, .28), shoes, 0, -.84, .05, pivot);
+    return pivot;
+  });
+
+  const label = labelSprite(name, .5); label.position.y = 2.25; g.add(label);
+  g.userData = { body, head, arms, legs, bob:0, swing:0 };
   scene.add(g); return g;
 }
 
@@ -557,9 +592,15 @@ const clock = new THREE.Clock(), ray = new THREE.Raycaster();
 const target = new THREE.Vector3(), dir = new THREE.Vector3();
 function animateAvatar(a, moving, dt) {
   const u = a.userData;
-  u.bob = moving ? u.bob + dt*10 : u.bob * .85;
-  const b = Math.abs(Math.sin(u.bob))*.08;
-  u.body.position.y = .75 + b; u.head.position.y = 1.55 + b;
+  // Ciclo del passo: braccia e gambe oscillano in opposizione, il busto sobbalza a ogni passo
+  u.bob += dt * (moving ? 9 : 0);
+  u.swing += ((moving ? 1 : 0) - u.swing) * Math.min(1, dt*8);
+  const s = Math.sin(u.bob) * .6 * u.swing;
+  u.legs[0].rotation.x = s; u.legs[1].rotation.x = -s;
+  u.arms[0].rotation.x = -s*.9; u.arms[1].rotation.x = s*.9;
+  const breathe = Math.sin(performance.now()/700) * .006 * (1 - u.swing);
+  u.body.position.y = Math.abs(Math.cos(u.bob)) * .045 * u.swing + breathe;
+  u.body.rotation.y = s * .08;
 }
 function angleLerp(a, b, t) { const d = ((b - a + Math.PI) % (Math.PI*2) + Math.PI*2) % (Math.PI*2) - Math.PI; return a + d*t; }
 let mapT = 0;
