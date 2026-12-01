@@ -278,7 +278,7 @@ kiosk(-6, 6, '#ff9f43', 'Perché noi', 'Perché sceglierci', card('Perché convi
 
 // Maxi schermo con il video demo, sulla parete sud-est dell'atrio
 const video = document.createElement('video');
-Object.assign(video, { src:'/assets/video/demo.webm', muted:true, loop:true, playsInline:true, preload:'none', crossOrigin:'anonymous' });
+Object.assign(video, { src:'/assets/video/presentazione.mp4', muted:true, loop:true, playsInline:true, preload:'none', crossOrigin:'anonymous' });
 const vtex = new THREE.VideoTexture(video); vtex.colorSpace = THREE.SRGBColorSpace;
 const screen = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 3.6), new THREE.MeshBasicMaterial({ map:vtex, color:'#222' }));
 screen.position.set(-11.75, 2.6, 0); screen.rotation.y = Math.PI/2; scene.add(screen);
@@ -286,7 +286,7 @@ const scrFrame = new THREE.Mesh(new THREE.BoxGeometry(.1, 3.9, 6.7), new THREE.M
 scrFrame.position.set(-11.82, 2.6, 0); scene.add(scrFrame);
 const scrLabel = labelSprite('Guarda la demo', .6); scrLabel.position.set(-11.4, 4.8, 0); scene.add(scrLabel);
 addInteractive(new THREE.Vector3(-9.5,0,0), 'Guarda la demo', card('Demo','Guarda la demo',
-  `<video src="/assets/video/demo.webm" controls autoplay playsinline style="width:100%;border-radius:10px;margin:8px 0"></video>${link('/guarda-demo','Pagina demo sul sito',true)}`), 2.8);
+  `<video src="/assets/video/presentazione.mp4" poster="/assets/video/presentazione-poster.jpg" controls autoplay playsinline style="width:100%;border-radius:10px;margin:8px 0"></video><p><b>Demo completa del gestionale</b></p><video src="/assets/video/demo.webm" controls playsinline preload="none" style="width:100%;border-radius:10px;margin:8px 0"></video>${link('/guarda-demo','Pagina demo sul sito',true)}`), 2.8);
 
 // ===== RISTORANTI (nord) =====
 kiosk(-5, -18, '#ff9f43', ['RistoSimply','69€/mese'], 'RistoSimply', card('Software per ristoranti','RistoSimply',
